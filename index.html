@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>3nm及以下 MOSFET 设计方案遴选 | GAA & CFET</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<style>
+:root{
+  --bg:#070b10; --card:#0e1520; --card2:#131c28; --border:#1b2b3e;
+  --text:#bfcee0; --text2:#7389a5; --accent:#00d4ff; --accent2:#a855f7;
+  --green:#22d68e; --amber:#f59e0b; --red:#ef4444;
+  --glow:0 0 24px rgba(0,212,255,.18); --radius:10px; --gap:20px;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{
+  font-family:"Noto Sans SC","Microsoft YaHei","PingFang SC",sans-serif;
+  background:var(--bg); color:var(--text); line-height:1.76; font-size:15px;
+  overflow-x:hidden;
+}
+#bg-canvas{position:fixed;top:0;left:0;width:100%;height:100%;z-index:0;pointer-events:none;}
+.app{position:relative;z-index:1;max-width:1200px;margin:0 auto;padding:28px 24px 80px;}
+
+/* ===== HERO ===== */
+.hero{text-align:center;padding:60px 0 32px;position:relative;}
+.hero::after{
+  content:'';position:absolute;bottom:0;left:50%;transform:translateX(-50%);
+  width:300px;height:2px;background:linear-gradient(90deg,transparent,var(--accent),var(--accent2),transparent);
+  box-shadow:var(--glow);
+}
+.hero h1{font-size:2.2em;letter-spacing:3px;margin-bottom:10px;background:linear-gradient(135deg,var(--accent),var(--accent2),var(--accent));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;}
+.hero .sub{color:var(--text2);font-size:1em;letter-spacing:2px;}
+
+/* ===== TOP CONTROLS ===== */
+.controls{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:24px 0 10px;}
+.controls button{
+  padding:8px 20px;border-radius:20px;border:1px solid var(--border);background:var(--card);
+  color:var(--text2);cursor:pointer;font-size:.84em;letter-spacing:1px;transition:all .25s;
+}
+.controls button:hover{border-color:var(--accent);color:var(--text);box-shadow:0 0 12px rgba(0,212,255,.12);}
+.controls .accent{border-color:var(--accent);color:var(--accent);background:rgba(0,212,255,.07);}
+
+/* ===== STICKY NAV ===== */
+.nav-strip{
+  position:sticky;top:0;z-index:10;background:rgba(7,11,16,.93);backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--border);padding:10px 0;margin-bottom:28px;
+  overflow-x:auto;white-space:nowrap;display:flex;gap:6px;justify-content:center;
+  scrollbar-width:none;
+}
+.nav-strip::-webkit-scrollbar{display:none;}
+.nav-strip a{color:var(--text2);text-decoration:none;font-size:.8em;padding:6px 14px;border-radius:20px;transition:all .25s;flex-shrink:0;border:1px solid transparent;}
+.nav-strip a:hover,.nav-strip a.hl{color:var(--accent);border-color:var(--accent);background:rgba(0,212,255,.05);}
+
+/* ===== METRICS DASHBOARD ===== */
+.metrics{display:grid;grid-template-columns:repeat(6,1fr);gap:var(--gap);margin-bottom:36px;}
+.metric{
+  background:var(--card);border:1px solid var(--border);border-radius:var(--radius);
+  padding:22px 14px;text-align:center;transition:all .3s;
+}
+.metric:hover{border-color:var(--accent);box-shadow:var(--glow);transform:translateY(-2px);}
+.metric .val{font-size:1.8em;font-weight:800;background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;}
+.metric .lbl{font-size:.76em;color:var(--text2);margin-top:6px;}
+
+/* ===== SECTION (collapsible) ===== */
+.sec{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);margin-bottom:var(--gap);overflow:hidden;transition:border-color .3s;}
+.sec:hover{border-color:#253a55;}
+.sec-head{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:14px 22px;cursor:pointer;user-select:none;background:var(--card2);
+  border-bottom:1px solid var(--border);transition:background .25s;
+}
+.sec-head:hover{background:rgba(0,212,255,.04);}
+.sec-head h2{font-size:1.08em;color:#dce6f2;display:flex;align-items:center;gap:10px;margin:0;flex:1;}
+.sec-head h2 .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
+.sec-head h2 .dot.cyan{background:var(--accent);box-shadow:0 0 8px var(--accent);}
+.sec-head h2 .dot.purple{background:var(--accent2);box-shadow:0 0 8px var(--accent2);}
+.sec-head h2 .dot.green{background:var(--green);box-shadow:0 0 8px var(--green);}
+.sec-head h2 .dot.amber{background:var(--amber);box-shadow:0 0 8px var(--amber);}
+.sec-head .toggle{width:30px;height:30px;border-radius:50%;border:1px solid var(--border);background:var(--card);color:var(--text2);display:flex;align-items:center;justify-content:center;font-size:1.1em;transition:all .3s;flex-shrink:0;}
+.sec-head .toggle.open{transform:rotate(180deg);border-color:var(--accent);color:var(--accent);}
+.sec-body{padding:22px 24px;display:block;}
+.sec-body.collapsed{display:none;}
+
+/* ===== GRID LAYOUTS ===== */
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:var(--gap);}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--gap);}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--gap);}
+.grid2-1{display:grid;grid-template-columns:2fr 1fr;gap:var(--gap);}
+.grid1-2{display:grid;grid-template-columns:1fr 2fr;gap:var(--gap);}
+.grid21{display:grid;grid-template-columns:2fr 1fr;gap:var(--gap);}
+.grid12{display:grid;grid-template-columns:1fr 2fr;gap:var(--gap);}
+
+/* ===== CARDS ===== */
+.card{background:var(--card2);border:1px solid var(--border);border-radius:var(--radius);padding:20px 22px;transition:all .25s;}
+.card:hover{border-color:#2a4560;}
+.card.glow-accent{border-left:3px solid var(--accent);}
+.card.glow-purple{border-left:3px solid var(--accent2);}
+.card.glow-green{border-left:3px solid var(--green);}
+
+/* ===== TEXT ===== */
+h3{font-size:1em;color:#c8daf0;margin-bottom:10px;}
+h4{font-size:.9em;color:var(--accent);margin:12px 0 6px;}
+p{margin-bottom:10px;text-align:justify;}
+strong{color:#e4eef8;}
+sup{color:var(--accent);font-size:.72em;}
+
+/* ===== KEYWORDS ===== */
+.kw-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;}
+.kw{display:inline-block;padding:5px 14px;border-radius:20px;background:var(--card2);border:1px solid var(--border);font-size:.8em;color:var(--accent);}
+
+/* ===== TABLES ===== */
+.tbl-wrap{overflow-x:auto;margin:12px 0;}
+table{width:100%;border-collapse:collapse;font-size:.84em;}
+th,td{border:1px solid var(--border);padding:8px 11px;text-align:left;}
+th{background:var(--card2);color:var(--accent);font-weight:600;font-size:.78em;text-transform:uppercase;letter-spacing:1px;}
+tr:hover td{background:rgba(0,212,255,.02);}
+caption{caption-side:top;text-align:left;font-weight:700;color:#b4c5db;margin-bottom:6px;font-size:.88em;}
+
+/* ===== FIGURES ===== */
+figure{margin:12px 0;text-align:center;}
+figure img{max-width:100%;height:auto;border:1px solid var(--border);border-radius:4px;transition:box-shadow .3s;}
+figure img:hover{box-shadow:0 0 22px rgba(0,212,255,.1);}
+figcaption{font-size:.78em;color:var(--text2);margin-top:6px;}
+
+/* ===== CHART ===== */
+.chart-wrap{position:relative;padding:14px;background:var(--card2);border:1px solid var(--border);border-radius:var(--radius);margin:8px 0;}
+.chart-wrap canvas{max-height:340px;}
+.chart-note{font-size:.73em;color:var(--text2);margin-top:6px;text-align:right;}
+
+/* ===== BADGES ===== */
+.badge{display:inline-block;padding:3px 9px;border-radius:12px;font-size:.74em;font-weight:600;margin-right:3px;}
+.badge.green{background:rgba(34,214,142,.15);color:var(--green);}
+.badge.amber{background:rgba(245,158,11,.15);color:var(--amber);}
+.badge.red{background:rgba(239,68,68,.15);color:var(--red);}
+
+/* ===== STAT CARDS ===== */
+.stat-card{text-align:center;padding:22px 14px;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);transition:all .25s;}
+.stat-card:hover{border-color:var(--accent);box-shadow:0 0 16px rgba(0,212,255,.1);}
+.stat-card .val{font-size:1.55em;font-weight:700;background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;}
+.stat-card .lbl{font-size:.76em;color:var(--text2);margin-top:4px;}
+
+/* ===== REFS ===== */
+.ref-group{margin:4px 0;}
+.ref-group summary{cursor:pointer;color:var(--accent);font-weight:600;font-size:.9em;padding:5px 0;}
+.ref-group summary:hover{color:#fff;}
+.ref-item{padding:7px 0;border-bottom:1px solid rgba(255,255,255,.025);font-size:.82em;}
+.ref-item:last-child{border:none;}
+.ref-item a{color:var(--accent);text-decoration:none;word-break:break-all;}
+.ref-item a:hover{text-decoration:underline;color:#fff;}
+.ref-item em{color:var(--accent2);font-style:normal;}
+
+/* ===== FOOTER ===== */
+.footer{text-align:center;color:var(--text2);font-size:.8em;padding:40px 0 20px;border-top:1px solid var(--border);margin-top:40px;}
+
+/* ===== RESPONSIVE ===== */
+@media(max-width:960px){
+  .metrics{grid-template-columns:repeat(3,1fr);}
+  .grid2,.grid3,.grid2-1,.grid1-2,.grid21,.grid12{grid-template-columns:1fr;}
+  .grid4{grid-template-columns:1fr 1fr;}
+}
+@media(max-width:600px){
+  .app{padding:12px 8px 40px;}
+  .hero h1{font-size:1.3em;}
+  .metrics{grid-template-columns:repeat(2,1fr);}
+  .sec-body{padding:14px 12px;}
+  .sec-head{padding:10px 14px;}
+  .sec-head h2{font-size:.94em;}
+  table{font-size:.72em;}th,td{padding:5px 6px;}
+}
+</style>
+</head>
+<body>
+<canvas id="bg-canvas"></canvas>
+
+<div class="app">
+
+<!-- ============ HERO ============ -->
+<div class="hero">
+  <h1>3纳米及以下技术代 MOSFET 设计方案遴选</h1>
+  <p class="sub">GAA Nanosheet · CFET · 2D TMD · DTCO · IRDS 2024</p>
+</div>
+
+<!-- ============ METRICS ============ -->
+<div class="metrics">
+  <div class="metric"><div class="val">+22%</div><div class="lbl">GAA速度提升</div></div>
+  <div class="metric"><div class="val">−34%</div><div class="lbl">GAA功耗降低</div></div>
+  <div class="metric"><div class="val">~50%</div><div class="lbl">CFET面积缩减</div></div>
+  <div class="metric"><div class="val">83%</div><div class="lbl">InSe室温弹道率</div></div>
+  <div class="metric"><div class="val">6nm</div><div class="lbl">Intel最小栅长</div></div>
+  <div class="metric"><div class="val">38Mb</div><div class="lbl">TSMC N2 SRAM</div></div>
+</div>
+
+<!-- ============ CONTROLS ============ -->
+<div class="controls">
+  <button class="accent" onclick="expandAll()">▼ 全部展开</button>
+  <button onclick="collapseAll()">△ 全部折叠</button>
+</div>
+
+<!-- ============ NAV ============ -->
+<nav class="nav-strip" id="navStrip">
+  <a href="#sec-abstract">摘要</a>
+  <a href="#sec-industry">产业格局</a>
+  <a href="#sec-evolution">技术演进</a>
+  <a href="#sec-gaa">GAA详解</a>
+  <a href="#sec-cfet">CFET分析</a>
+  <a href="#sec-materials">沟道材料</a>
+  <a href="#sec-circuit">电路&DTCO</a>
+  <a href="#sec-plan">研发计划</a>
+  <a href="#sec-refs">参考文献</a>
+</nav>
+
+
+<!-- ================================================================ -->
+<!-- 1. 摘要 -->
+<!-- ================================================================ -->
+<div class="sec" id="sec-abstract" style="border-left:3px solid var(--accent);background:linear-gradient(135deg,var(--card),rgba(0,212,255,.02));">
+  <div class="sec-head" onclick="toggleSec(this)"><h2><span class="dot cyan"></span>一、摘要</h2><div class="toggle open">▼</div></div>
+  <div class="sec-body">
+    <div class="grid2">
+      <div>
+        <p>随着半导体工艺进入3nm及以下技术节点，传统硅基FinFET器件面临短沟道效应加剧、栅控能力不足等物理极限挑战。本报告系统评估了3nm及以下技术节点的候选器件方案，通过对国际同行最新进展的全面调研，提出<strong>以栅极全环绕纳米片FET（GAA NSFET）为近期（2025–2028年）量产方案、互补FET（CFET）为中长期（2028–2032年）目标方案</strong>的两阶段技术路线。</p>
+        <p>GAA NSFET通过四面包裹栅极实现终极静电控制，已被三星、台积电和英特尔三大代工厂验证并量产。CFET通过n-FET与p-FET垂直堆叠突破水平排布的面积瓶颈，可实现约50%逻辑面积缩减和约42%逆变器延迟改善。</p>
+      </div>
+      <div>
+        <p>以MoS₂、WS₂为代表的二维TMD沟道材料为CFET提供了超薄体通道选项——2023年北京大学InSe晶体管首次在实验上超越硅FinFET性能。选择该两阶段路线的原因在于：<strong>GAA已在三大代工厂量产验证，技术风险可控；CFET是后GAA时代唯一可实现持续面积缩放的技术路径；2D沟道材料为CFET提供长远的超薄沟道储备。</strong></p>
+        <p>本报告涵盖关键参数（Lg=12–16nm, EOT=0.7–0.9nm, Ion&gt;1.0mA/μm, SS=65–75mV/dec）、制备工艺、可靠性和电路系统影响。共引用21篇近五年权威文献。</p>
+        <div class="kw-row">
+          <span class="kw">GAA纳米片FET</span><span class="kw">互补FET(CFET)</span><span class="kw">3nm节点</span>
+          <span class="kw">2D沟道材料</span><span class="kw">DTCO</span><span class="kw">IRDS 2024</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================================================================ -->
+<!-- 2. 产业格局 -->
+<!-- ================================================================ -->
+<div class="sec" id="sec-industry">
+  <div class="sec-head" onclick="toggleSec(this)"><h2><span class="dot amber"></span>二、全球半导体产业格局与3nm竞争态势</h2><div class="toggle open">▼</div></div>
+  <div class="sec-body">
+    <div class="grid1-2">
+      <div>
+        <h3>三巨头博弈</h3>
+        <p>截至2025年，全球具备3nm及以下制程能力的代工厂仅有三星、台积电和英特尔三家。<strong>三星</strong>最早（2022年）将GAA商业化，但初期良率问题限制了客户采纳；<strong>台积电</strong>在N3节点延续FinFET控制风险，至N2才切换GAA；<strong>英特尔</strong>在IDM 2.0战略下以RibbonFET重返技术领导地位。</p>
+        <p>在关键技术决策上呈现"错位竞争"：三星率先GAA，台积电稳健跟进，英特尔背面供电（PowerVia）领先。三家均已在IEDM 2024报告CFET进展，但商业化时间节点差异可达3–5年。</p>
+        <div class="chart-wrap"><canvas id="chartMarket"></canvas><p class="chart-note">数据来源：TrendForce, Counterpoint 2025</p></div>
+      </div>
+      <div>
+        <div class="chart-wrap"><canvas id="chartFoundry"></canvas><p class="chart-note">数据来源：各公司财报、IEDM/VLSI公开披露（2022–2025）</p></div>
+      </div>
+    </div>
+    <div class="grid3" style="margin-top:var(--gap)">
+      <div class="stat-card"><div class="val">$527B</div><div class="lbl">美国CHIPS法案补贴</div></div>
+      <div class="stat-card"><div class="val">€43B</div><div class="lbl">欧盟芯片法案投入</div></div>
+      <div class="stat-card"><div class="val">¥3,440亿</div><div class="lbl">中国大基金三期</div></div>
+    </div>
+    <div class="grid2" style="margin-top:var(--gap)">
+      <div class="chart-wrap"><canvas id="chartCapex"></canvas><p class="chart-note">数据来源：各公司年报及IC Insights</p></div>
+      <div class="chart-wrap"><canvas id="chartRoadmap"></canvas><p class="chart-note">数据来源：IRDS 2024、各公司公开路线图</p></div>
+    </div>
+  </div>
+</div>
+
+<!-- ================================================================ -->
+<!-- 3. 技术演进 -->
+<!-- ================================================================ -->
+<div class="sec" id="sec-evolution">
+  <div class="sec-head" onclick="toggleSec(this)"><h2><span class="dot cyan"></span>三、晶体管架构演进：从Planar MOSFET到CFET</h2><div class="toggle open">▼</div></div>
+  <div class="sec-body">
+    <div class="grid2">
+      <div>
+        <h3>四次架构革命</h3>
+        <p>自1960年MOSFET发明以来，晶体管经历了四次架构变革：<strong>平面MOSFET</strong>（&gt;22nm）→ <strong>FinFET</strong>（22–5nm，2011年Intel首发）→ <strong>GAA纳米片FET</strong>（3–2nm，2022年三星首发）→ <strong>CFET</strong>（&lt;2nm，预计2032年量产）<sup>[1-3]</sup>。每一次变革都伴随栅极对沟道控制维度的增加——从单栅到三栅再到全环绕，最终走向三维垂直堆叠。</p>
+        <p>根据IRDS 2024 "More Moore"路线图 <sup>[11]</sup>：2024–2025年3nm→3–4层堆叠GAA纳米片；2027–2028年2nm→引入CFET；2030年1.5nm→2D沟道CFET；2036年后1nm→3D垂直堆叠CMOS和Beyond CMOS（隧穿FET、负电容FET、自旋波器件）。</p>
+      </div>
+      <div class="chart-wrap"><canvas id="chartScaling"></canvas><p class="chart-note">数据来源：ITRS 2.0 / IRDS 2013–2024</p></div>
+    </div>
+    <div class="grid2" style="margin-top:var(--gap)">
+      <figure><img src="figures_from_papers/Fig_NatComm2023_Intel_2D_GAA_Structure.png" alt="Intel GAA"><figcaption>图1 Intel 2D TMD GAA纳米带晶体管结构（Nature Comms. 2023 <sup>[18]</sup>）</figcaption></figure>
+      <div>
+        <h3>三大代工厂对比</h3>
+        <div class="tbl-wrap"><table>
+          <tr><th>指标</th><th>三星 SF3</th><th>台积电 N2</th><th>英特尔 20A</th></tr>
+          <tr><td>晶体管</td><td>MBCFET(GAA)</td><td>Nanosheet(GAA)</td><td>RibbonFET(GAA)</td></tr>
+          <tr><td>量产</td><td>2022–2023</td><td>2025 H2</td><td>2024–2025</td></tr>
+          <tr><td>速度</td><td>+22%</td><td>+15%</td><td>+15%</td></tr>
+          <tr><td>功耗</td><td>−34%</td><td>−30%</td><td>−20%</td></tr>
+          <tr><td>SRAM</td><td>~30Mb/mm²</td><td>~38Mb/mm²</td><td>~32Mb/mm²</td></tr>
+          <tr><td>Lg</td><td>~14nm</td><td>~12nm</td><td>可至6nm</td></tr>
+        </table></div>
+        <p style="margin-top:10px;font-size:.9em;">三星在2023年VLSI披露SF3，支持NS1–NS4灵活纳米片宽度 <sup>[4]</sup>。台积电IEDM 2024披露N2，同会议展示业界首个48nm栅距全功能CFET反相器 <sup>[8-9]</sup>。英特尔展示6nm栅长RibbonFET，Tsi=3nm为实用极限 <sup>[10]</sup>。</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================================================================ -->
+<!-- 4. GAA详解 -->
+<!-- ================================================================ -->
+<div class="sec" id="sec-gaa">
+  <div class="sec-head" onclick="toggleSec(this)"><h2><span class="dot cyan"></span>四、GAA纳米片FET技术详解</h2><div class="toggle open">▼</div></div>
+  <div class="sec-body">
+    <div class="grid1-2">
+      <div>
+        <h3>器件结构与参数</h3>
+        <p>GAA纳米片FET由Si/SiGe超晶格外延形成多层堆叠硅纳米片（Tsi 3–5nm, NSW 15–40nm），栅极全方位包裹实现完全耗尽沟道 <sup>[1,12]</sup>。三星"纳米片宽度灵活性"支持NSW在15–40nm连续调节（NS1–NS4四种宽度）<sup>[4]</sup>。核心参数：Lg 12–16nm、EOT 0.7–0.9nm、堆叠3–4层（Weff↑33%）、CPP 45–50nm。<strong>Tsi</strong>是核心缩放极限——&lt;3nm后表面粗糙度散射主导，迁移率急剧退化 <sup>[10]</sup>。</p>
+        <p><strong>制备流程</strong> <sup>[14]</sup>：(1) Si/SiGe超晶格外延；(2) EUV+RIE图形化；(3) 虚设栅极；(4) <strong>内隔片形成</strong>——GAA区别于FinFET的关键；(5) nMOS SiP/pMOS SiGe:B源漏外延；(6) ILD+CMP；(7) 虚设栅去除；(8) <strong>SiGe选择刻蚀释放纳米片</strong>——最关键步骤；(9) HKMG沉积；(10) MOL/BEOL。</p>
+      </div>
+      <div class="tbl-wrap"><table>
+        <caption>GAA NSFET vs FinFET 电学性能</caption>
+        <tr><th>指标</th><th>GAA NSFET</th><th>FinFET</th><th>改善</th></tr>
+        <tr><td>Ion</td><td>1.0–1.5mA/μm</td><td>0.8–1.0</td><td><span class="badge green">+25–50%</span></td></tr>
+        <tr><td>Ioff</td><td>&lt;1nA/μm</td><td>1–10</td><td><span class="badge green">↓~10倍</span></td></tr>
+        <tr><td>Ion/Ioff</td><td>&gt;10⁶</td><td>~10⁵</td><td><span class="badge green">↑~10倍</span></td></tr>
+        <tr><td>SS</td><td>65–75mV/dec</td><td>70–85</td><td><span class="badge green">改善10mV</span></td></tr>
+        <tr><td>DIBL</td><td>&lt;30mV/V</td><td>40–60</td><td><span class="badge green">改善50%</span></td></tr>
+        <tr><td>gm</td><td>~3.5mS/μm</td><td>~2.5</td><td><span class="badge green">+40%</span></td></tr>
+      </table></div>
+    </div>
+    <div class="grid2" style="margin-top:var(--gap)">
+      <div>
+        <h3>可靠性</h3>
+        <p>Wang（IBM, 2024）系统综述 <sup>[15]</sup>：GAA(100)侧壁面替代FinFET(110)面→NBTI机制变化；自热加剧→HCI正反馈增强；热阻较FinFET高2–3倍；拐角电场集中是TDDB薄弱点。Miao等人（2025）CFET/NSFET热模型表明垂直热耦合→峰值温度↑15–25%→环形振荡器频率退化5–8% <sup>[16]</sup>。</p>
+      </div>
+      <div>
+        <figure><img src="figures_from_papers/Fig_Micromachines2024_GAA_Reliability_Overview.png" alt="可靠性"><figcaption>图2 GAA可靠性机制全景（Micromachines 2024 <sup>[15]</sup>）</figcaption></figure>
+      </div>
+    </div>
+    <div class="grid2" style="margin-top:var(--gap)">
+      <figure><img src="figures_from_papers/Fig_Micromachines2024_GAA_BTI_Degradation.png" alt="BTI"><figcaption>图3 GAA NSFET BTI退化 vs FinFET <sup>[15]</sup></figcaption></figure>
+      <figure><img src="figures_from_papers/Fig_SciRep2024_CGAA_Nanowire_Performance.png" alt="性能"><figcaption>图4 GAA纳米线FET vs FinFET电学性能（Sci. Rep. 2024）</figcaption></figure>
+    </div>
+  </div>
+</div>
+
+<!-- ================================================================ -->
+<!-- 5. CFET -->
+<!-- ================================================================ -->
+<div class="sec" id="sec-cfet">
+  <div class="sec-head" onclick="toggleSec(this)"><h2><span class="dot purple"></span>五、CFET技术深度分析</h2><div class="toggle open">▼</div></div>
+  <div class="sec-body">
+    <div class="grid2-1">
+      <div>
+        <h3>集成方案与里程碑</h3>
+        <p>CFET将n/p FET垂直堆叠，分为<strong>单片式</strong>（同衬底顺序集成，密度最高但热预算冲突）和<strong>顺序式</strong>（分制后低温键合，灵活可异质集成）<sup>[5-6]</sup>。IMEC提出<strong>Forksheet FET</strong>作为过渡——n/p间引入介质墙减小间距，面积↓~20% <sup>[6]</sup>。</p>
+        <p><strong>台积电IEDM 2024里程碑</strong> <sup>[9]</sup>：业界首个48nm栅距全功能单片CFET反相器，n-FET堆叠于p-FET上方，垂直偶极子实现n/p独立Vt调控（SS 74/76 mV/dec n/p），集成背面MOL+BVG。Intel同会议展示60nm栅距CFET+PowerVia，三星展示45/48nm栅距3DSFET。</p>
+        <div class="chart-wrap"><canvas id="chartCFET"></canvas><p class="chart-note">数据来源：Ajayan IEEE JEDS 2025 <sup>[5]</sup>; IEDM 2024</p></div>
+      </div>
+      <div>
+        <div class="card glow-purple">
+          <h4>⚡ CFET五大核心挑战</h4>
+          <p style="font-size:.9em;">(1) <strong>n/p独立Vt调控</strong>——垂直偶极子窗口&lt;±50mV；<br>(2) <strong>自热与热串扰</strong>——频率退化5–8% <sup>[16]</sup>；<br>(3) <strong>MDI介质隔离</strong>——n/p间漏电流&lt;1pA/μm²；<br>(4) <strong>背面供电BSPDN</strong>——协同设计复杂度高；<br>(5) <strong>应力工程</strong>——n/p沟道应力需求相反。</p>
+        </div>
+        <div class="tbl-wrap" style="margin-top:var(--gap)"><table>
+          <caption>CFET vs NSFET</caption>
+          <tr><th>维度</th><th>CFET vs NSFET</th><th>量化</th></tr>
+          <tr><td>逻辑面积</td><td>n/p垂直堆叠</td><td>↓~50%</td></tr>
+          <tr><td>逆变器延迟</td><td>互连负载减小</td><td>↓~42%</td></tr>
+          <tr><td>SRAM面积</td><td>6T单元高度减半</td><td>↓~50%</td></tr>
+          <tr><td>自热</td><td>热耦合</td><td><span class="badge red">↑15–25%</span></td></tr>
+          <tr><td>工艺复杂度</td><td>新增MDI等</td><td><span class="badge amber">显著增加</span></td></tr>
+        </table></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================================================================ -->
+<!-- 6. 沟道材料 -->
+<!-- ================================================================ -->
+<div class="sec" id="sec-materials">
+  <div class="sec-head" onclick="toggleSec(this)"><h2><span class="dot green"></span>六、新型沟道材料与源漏工程</h2><div class="toggle open">▼</div></div>
+  <div class="sec-body">
+    <div class="grid2">
+      <div>
+        <p>当Si沟道Tsi&lt;3nm时表面粗糙度导致迁移率退化。2D TMD以原子级均匀厚度（~0.7nm/层）和无悬挂键表面成为sub-3nm节点理想候选 <sup>[18-19]</sup>。<strong>2023年北大InSe</strong>（Nature 2023 <sup>[20]</sup>）：10nm沟道、83%室温弹道率、0.5V工作电压，首次超越硅FinFET。<strong>Intel产业化路线图</strong>（Nature Comms. 2023 <sup>[18]</sup>）：五大瓶颈为PMOS接触电阻、晶圆级单晶生长、ALD成核、晶界差异性和可控掺杂。<strong>2025年晶圆级GAA</strong>（Nature Comms. 2025 <sup>[19]</sup>）：缓冲vdW外延合成β-Bi₂SeO₅/Bi₂O₂Se异质结构，开关比&gt;10⁶，迁移率227cm²/V·s，可转移衬底。</p>
+      </div>
+      <div class="chart-wrap"><canvas id="chartMaterials"></canvas><p class="chart-note">数据来源：Nature 2023<sup>[20]</sup>; Nature Comms. 2023<sup>[18]</sup>; 2025<sup>[19]</sup></p></div>
+    </div>
+    <div class="tbl-wrap" style="margin-top:var(--gap)"><table>
+      <caption>候选二维沟道材料性能对比（含技术就绪度TRL）</caption>
+      <tr><th>材料</th><th>迁移率(cm²/V·s)</th><th>带隙(eV)</th><th>优势</th><th>挑战</th><th>TRL</th></tr>
+      <tr><td>MoS₂</td><td>100–200</td><td>1.8</td><td>最成熟n型2D</td><td>p型接触困难</td><td><span class="badge green">TRL 4</span></td></tr>
+      <tr><td>WS₂</td><td>200–300</td><td>2.0</td><td>3层适合GAA</td><td>大面积均匀性</td><td><span class="badge amber">TRL 3</span></td></tr>
+      <tr><td>InSe</td><td>~1000</td><td>1.3</td><td>83%室温弹道率</td><td>环境稳定性差</td><td><span class="badge amber">TRL 3</span></td></tr>
+      <tr><td>Bi₂O₂Se</td><td>200–400</td><td>~0.8</td><td>高k原生氧化物</td><td>带隙偏小</td><td><span class="badge red">TRL 2</span></td></tr>
+      <tr><td>Si (参照)</td><td>~300</td><td>1.12</td><td>成熟可靠</td><td>Tsi缩放极限</td><td><span class="badge green">TRL 9</span></td></tr>
+    </table></div>
+    <div class="grid2" style="margin-top:var(--gap)">
+      <figure><img src="figures_from_papers/Fig_Nature2023_InSe_Ballistic_Performance.png" alt="InSe"><figcaption>图5 InSe弹道性能：83%弹道率（Nature 2023 <sup>[20]</sup>）</figcaption></figure>
+      <figure><img src="figures_from_papers/Fig_NatComm2023_Intel_2DvsSi_Benchmark.png" alt="2D vs Si"><figcaption>图6 2D TMD vs Si GAA基准（Nature Comms. 2023 <sup>[18]</sup>）</figcaption></figure>
+    </div>
+    <div class="grid2" style="margin-top:var(--gap)">
+      <figure><img src="figures_from_papers/Fig_NatComm2025_2D_GAA_Wafer_Synthesis.png" alt="晶圆合成"><figcaption>图7 晶圆级2D GAA合成（Nature Comms. 2025 <sup>[19]</sup>）</figcaption></figure>
+      <figure><img src="figures_from_papers/Fig_NatComm2025_2D_GAA_Device_Structure.png" alt="器件截面"><figcaption>图8 2D GAA纳米片器件截面 <sup>[19]</sup></figcaption></figure>
+    </div>
+    <div class="grid2" style="margin-top:var(--gap)">
+      <div>
+        <h3>源漏工程</h3>
+        <p>nMOS：SiP外延（ρ<sub>c</sub>&lt;1×10<sup>−9</sup>Ω·cm²）。pMOS：SiGe:B+Ti/Co硅化物。2D材料：Bi金属化+hBN封装→欧姆接触（低温迁移率&gt;100k cm²/V·s）。KAIST（2024）Ge(110) p-FET+Si(100) n-FET异质顺序CFET集成。</p>
+      </div>
+      <figure><img src="figures_from_papers/Fig_Nature2023_InSe_Transistor_Structure.png" alt="InSe结构"><figcaption>图9 北大InSe弹道晶体管结构（Nature 2023 <sup>[20]</sup>）</figcaption></figure>
+    </div>
+  </div>
+</div>
+
+<!-- ================================================================ -->
+<!-- 7. 电路&DTCO -->
+<!-- ================================================================ -->
+<div class="sec" id="sec-circuit">
+  <div class="sec-head" onclick="toggleSec(this)"><h2><span class="dot amber"></span>七、电路系统影响与DTCO</h2><div class="toggle open">▼</div></div>
+  <div class="sec-body">
+    <div class="grid2">
+      <div>
+        <h3>标准单元库与SRAM</h3>
+        <p>Kim等人NS3K标准单元库首次量化GAA NSFET PPA收益：NS1–NS4灵活宽度较FinFET离散鳍数更精细，较4nm FinFET面积↓21% <sup>[21]</sup>。三星SF3已纳入NS1–NS4流程 <sup>[4]</sup>。</p>
+        <p>SRAM密度标杆：TSMC N2 ~38Mb/mm²（业界最高）<sup>[8]</sup>；CFET SRAM 6T↓~50%、8T/11T zigzag改善噪声容限 <sup>[5]</sup>；Georgia Tech IEDM 2025展示3-tier/4-tier CFET→40%面积↓、43% SRAM↓。</p>
+      </div>
+      <div>
+        <h3>DTCO与寄生</h3>
+        <p>IMEC提出DCPA框架自动优化CFET引脚位置 <sup>[6]</sup>。CFET 3D结构使Cgs_fringe/Cgd_fringe需3D电磁场求解器；BSPDN将电源线移至晶圆背面减少IR-drop，引入背面深孔刻蚀和键合对准挑战 <sup>[9]</sup>。</p>
+        <figure><img src="figures_from_papers/Fig_SciRep2024_CGAA_Nanowire_Structure.png" alt="CGAA"><figcaption>图10 CGAA纳米线FET应变沟道（Sci. Rep. 2024）</figcaption></figure>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================================================================ -->
+<!-- 8. 研发计划 -->
+<!-- ================================================================ -->
+<div class="sec" id="sec-plan" style="border-left:3px solid var(--green);">
+  <div class="sec-head" onclick="toggleSec(this)"><h2><span class="dot green"></span>八、研发计划</h2><div class="toggle open">▼</div></div>
+  <div class="sec-body">
+    <div class="grid3">
+      <div class="card glow-green">
+        <h4>🔬 五项重点工作</h4>
+        <ol style="font-size:.9em;padding-left:18px;margin-top:8px;">
+          <li><strong>GAA工艺优化</strong>——SiGe选择刻蚀均匀性&lt;2%，4层堆叠</li>
+          <li><strong>CFET集成</strong>——攻克MDI，n/p漏电流&lt;1pA/μm²</li>
+          <li><strong>2D沟道评估</strong>——MoS₂/WS₂/InSe流片评估</li>
+          <li><strong>DTCO平台</strong>——TCAD+SPICE，对标IRDS 2024</li>
+          <li><strong>热管理</strong>——嵌入式散热、脉冲模式</li>
+        </ol>
+      </div>
+      <div class="card glow-purple">
+        <h4>⚠ 难点与思路</h4>
+        <div class="tbl-wrap" style="font-size:.8em;"><table>
+          <tr><th>难点</th><th>思路</th></tr>
+          <tr><td>CFET n/p Vt</td><td>多功函数金属+偶极子</td></tr>
+          <tr><td>纳米片释放</td><td>ALE终点检测+反馈</td></tr>
+          <tr><td>2D p型接触</td><td>Bi/Sb半金属+表面掺杂</td></tr>
+          <tr><td>CFET自热</td><td>AlN/c-BN导热介质</td></tr>
+          <tr><td>2D均匀性</td><td>缓冲层vdW外延</td></tr>
+        </table></div>
+      </div>
+      <div class="card glow-accent">
+        <h4>🚀 短中长期设想</h4>
+        <p style="font-size:.86em;"><strong>短期（1–2年）：</strong>NC-FeFET GAA，SS&lt;60mV/dec <sup>[13]</sup>。</p>
+        <p style="font-size:.86em;"><strong>中期（3–5年）：</strong>2D TMD/硅异质CFET——底部Si纳米片+顶部WSe₂。</p>
+        <p style="font-size:.86em;"><strong>长期（5年+）：</strong>多层级CFET+3D垂直沟道，&lt;0.5×，CNT/IGZO异质集成。</p>
+        <div class="grid3" style="margin-top:12px;gap:8px;">
+          <div class="stat-card"><div class="val">SS&lt;60</div><div class="lbl">短期目标(mV/dec)</div></div>
+          <div class="stat-card"><div class="val">Si+2D</div><div class="lbl">中期异质方案</div></div>
+          <div class="stat-card"><div class="val">&lt;0.5×</div><div class="lbl">长期面积目标</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================================================================ -->
+<!-- 9. 参考文献 -->
+<!-- ================================================================ -->
+<div class="sec" id="sec-refs">
+  <div class="sec-head" onclick="toggleSec(this)"><h2><span class="dot cyan"></span>九、参考文献（21篇，含DOI可点击跳转）</h2><div class="toggle open">▼</div></div>
+  <div class="sec-body">
+    <div class="grid2">
+      <div>
+        <details class="ref-group" open><summary>综述与路线图</summary>
+          <div class="ref-item"><strong>[1]</strong> R. R. Das <em>et al.</em>, "FinFET to GAA MBCFET," <em>IEEE Access</em>, 2024. <a href="https://doi.org/10.1109/ACCESS.2024.3384428" target="_blank">DOI</a></div>
+          <div class="ref-item"><strong>[2]</strong> Q. Zhang <em>et al.</em>, "New structure transistors for CMOS ICs," <em>Nat. Sci. Rev.</em>, 2024. <a href="https://doi.org/10.1093/nsr/nwae008" target="_blank">DOI</a></div>
+          <div class="ref-item"><strong>[3]</strong> 赵正平, "FinFET/GAAFET/CFET纳电子学," <em>电子与封装</em>, 2024.</div>
+          <div class="ref-item"><strong>[5]</strong> J. Ajayan <em>et al.</em>, "CFET for 2-nm Node: Review," <em>IEEE JEDS</em>, 2025. <a href="https://doi.org/10.1109/JEDS.2025.3647724" target="_blank">DOI</a></div>
+          <div class="ref-item"><strong>[6]</strong> A. Bhardwaj <em>et al.</em>, "Comprehensive Analysis on CFET," <em>IEEE Access</em>, 2025. <a href="https://doi.org/10.1109/ACCESS.2025.3568134" target="_blank">DOI</a></div>
+          <div class="ref-item"><strong>[11]</strong> IEEE IRDS, "More Moore," 2024. <a href="https://irds.ieee.org/editions/irds2024/" target="_blank">irds.ieee.org</a></div>
+          <div class="ref-item"><strong>[14]</strong> N. Collaert, "FinFET to Nanosheets," <em>Springer</em>, 2023. <a href="https://doi.org/10.1007/978-3-030-79827-7_7" target="_blank">DOI</a></div>
+        </details>
+        <details class="ref-group" open><summary>可靠性 / 建模 / 电路</summary>
+          <div class="ref-item"><strong>[12]</strong> S. C. Kim <em>et al.</em>, "Scaling Challenges of NSFETs," <em>IEEE JEDS</em>, 2024. <a href="https://doi.org/10.1109/JEDS.2024.3416200" target="_blank">DOI</a></div>
+          <div class="ref-item"><strong>[13]</strong> L. Qin <em>et al.</em>, "NC-GAAFETs: Review," <em>IEEE Access</em>, 2023. <a href="https://doi.org/10.1109/ACCESS.2023.3243697" target="_blank">DOI</a></div>
+          <div class="ref-item"><strong>[15]</strong> M. Wang, "Reliability in GAA Nanosheet Devices," <em>Micromachines</em>, 2024. <a href="https://doi.org/10.3390/mi15020269" target="_blank">DOI</a></div>
+          <div class="ref-item"><strong>[16]</strong> T. Miao <em>et al.</em>, "Thermal Network Model for CFETs," <em>arXiv:2506.12264</em>, 2025. <a href="https://arxiv.org/abs/2506.12264" target="_blank">arXiv</a></div>
+          <div class="ref-item"><strong>[21]</strong> T. Kim <em>et al.</em>, "NS3K: 3-nm NSFET Library," <em>IEEE TVLSI</em>, 2023. <a href="https://doi.org/10.1109/TVLSI.2022.3229442" target="_blank">DOI</a></div>
+        </details>
+      </div>
+      <div>
+        <details class="ref-group" open><summary>IEDM / VLSI 顶会论文</summary>
+          <div class="ref-item"><strong>[4]</strong> J. Jeong <em>et al.</em>, "World's First GAA 3nm SF3," <em>VLSI Symp.</em>, 2023. <a href="https://doi.org/10.23919/VLSITechnologyandCir57934.2023.10185353" target="_blank">DOI</a></div>
+          <div class="ref-item"><strong>[7]</strong> D. Yakimets <em>et al.</em>, "CFET Scaling DTCO Boosters," <em>CSTIC</em>, 2024.</div>
+          <div class="ref-item"><strong>[8]</strong> G. Yeap <em>et al.</em>, "2nm Platform with Nanosheet FETs," <em>IEDM</em>, 2024. <a href="https://doi.org/10.1109/IEDM50854.2024.10873475" target="_blank">DOI</a></div>
+          <div class="ref-item"><strong>[9]</strong> S. Liao <em>et al.</em>, "Monolithic CFET Inverter 48nm Gate Pitch," <em>IEDM</em>, 2024. <a href="https://doi.org/10.1109/IEDM50854.2024.10873334" target="_blank">DOI</a></div>
+          <div class="ref-item"><strong>[10]</strong> A. Agrawal <em>et al.</em>, "Silicon RibbonFET at 6nm Lg," <em>IEDM</em>, 2024. <a href="https://doi.org/10.1109/IEDM50854.2024.10873367" target="_blank">DOI</a></div>
+          <div class="ref-item"><strong>[17]</strong> Georgia Tech, "Multi-Tier CFETs DTCO," <em>IEDM</em>, 2025.</div>
+        </details>
+        <details class="ref-group" open><summary>Nature / 材料与器件</summary>
+          <div class="ref-item"><strong>[18]</strong> K. P. O'Brien <em>et al.</em>, "2D Transistors Process Integration," <em>Nature Comms.</em>, 2023. <a href="https://doi.org/10.1038/s41467-023-41779-5" target="_blank">DOI</a></div>
+          <div class="ref-item"><strong>[19]</strong> C. Xue <em>et al.</em>, "Wafer-scale 2D GAA Nanosheet FETs," <em>Nature Comms.</em>, 2025. <a href="https://doi.org/10.1038/s41467-025-65641-y" target="_blank">DOI</a></div>
+          <div class="ref-item"><strong>[20]</strong> J. Jiang <em>et al.</em>, "Ballistic 2D InSe Transistors," <em>Nature</em>, 2023. <a href="https://doi.org/10.1038/s41586-023-05819-w" target="_blank">DOI</a></div>
+        </details>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="footer">© 2026 中山大学 · 微纳电子器件技术方案报告 · GAA Nanosheet & CFET 两阶段路线</div>
+</div>
+
+<script>
+// ===== PARTICLE BG =====
+const cv=document.getElementById('bg-canvas'),cx=cv.getContext('2d');
+let ps=[],N=60;
+function rz(){cv.width=innerWidth;cv.height=innerHeight;}
+rz();addEventListener('resize',rz);
+class P{constructor(){this.reset()}
+reset(){this.x=Math.random()*cv.width;this.y=Math.random()*cv.height;this.vx=(Math.random()-.5)*.3;this.vy=(Math.random()-.5)*.3;this.r=Math.random()*1.1+.3;this.a=Math.random()*.35+.08;this.da=Math.random()*.0015+.0004;}
+upd(){this.x+=this.vx;this.y+=this.vy;this.a-=this.da;if(this.a<=0||this.x<0||this.x>cv.width||this.y<0||this.y>cv.height)this.reset();}
+draw(cx){cx.beginPath();cx.arc(this.x,this.y,this.r,0,2*Math.PI);cx.fillStyle=`rgba(0,212,255,${this.a.toFixed(3)})`;cx.fill();}}
+for(let i=0;i<N;i++)ps.push(new P());
+function anim(){cx.clearRect(0,0,cv.width,cv.height);for(const p of ps){p.upd();p.draw(cx);}
+for(let i=0;i<ps.length;i++)for(let j=i+1;j<ps.length;j++){const dx=ps[i].x-ps[j].x,dy=ps[i].y-ps[j].y,d=Math.sqrt(dx*dx+dy*dy);if(d<100){cx.beginPath();cx.moveTo(ps[i].x,ps[i].y);cx.lineTo(ps[j].x,ps[j].y);cx.strokeStyle=`rgba(0,212,255,${(0.06*(1-d/100)).toFixed(3)})`;cx.lineWidth=.5;cx.stroke();}}
+requestAnimationFrame(anim);}
+anim();
+
+// ===== COLLAPSIBLE =====
+function toggleSec(h){const b=h.nextElementSibling,t=h.querySelector('.toggle');if(!b||!t)return;const o=!b.classList.contains('collapsed');if(o){b.classList.add('collapsed');t.classList.remove('open');}else{b.classList.remove('collapsed');t.classList.add('open');}setTimeout(()=>{b.querySelectorAll('canvas').forEach(c=>{const i=Chart.getChart(c);if(i)i.resize();});},350);}
+function expandAll(){document.querySelectorAll('.sec-body').forEach(b=>b.classList.remove('collapsed'));document.querySelectorAll('.sec-head .toggle').forEach(t=>t.classList.add('open'));setTimeout(rsz,400);}
+function collapseAll(){document.querySelectorAll('.sec-body').forEach(b=>b.classList.add('collapsed'));document.querySelectorAll('.sec-head .toggle').forEach(t=>t.classList.remove('open'));}
+function rsz(){document.querySelectorAll('canvas').forEach(c=>{const i=Chart.getChart(c);if(i)i.resize();});}
+
+// ===== NAV HIGHLIGHT =====
+const nl=document.querySelectorAll('.nav-strip a'),ss=document.querySelectorAll('.sec[id]');
+addEventListener('scroll',()=>{let c='';ss.forEach(s=>{if(s.getBoundingClientRect().top<180)c=s.id;});nl.forEach(a=>a.classList.toggle('hl',a.getAttribute('href')==='#'+c));});
+
+// ===== CHARTS =====
+new Chart(document.getElementById('chartFoundry'),{type:'bar',data:{labels:['速度提升(%)','功耗降低(%)','逻辑面积(×)','SRAM(Mb/mm²)'],datasets:[
+  {label:'三星SF3',data:[22,34,0.79,30],backgroundColor:'rgba(0,212,255,.55)',borderColor:'#00d4ff',borderWidth:1},
+  {label:'台积电N2',data:[15,30,0.85,38],backgroundColor:'rgba(168,85,247,.45)',borderColor:'#a855f7',borderWidth:1},
+  {label:'英特尔20A',data:[15,20,0.88,32],backgroundColor:'rgba(34,214,142,.45)',borderColor:'#22d68e',borderWidth:1}]},
+  options:{responsive:true,plugins:{legend:{labels:{color:'#8a9bb5',font:{size:10},usePointStyle:true}}},scales:{x:{ticks:{color:'#8a9bb5'},grid:{color:'rgba(255,255,255,.04)'}},y:{ticks:{color:'#8a9bb5'},grid:{color:'rgba(255,255,255,.06)'}}}}});
+
+new Chart(document.getElementById('chartRoadmap'),{type:'line',data:{labels:['2015','2017','2019','2021','2023','2025','2027*','2029*','2031*'],datasets:[
+  {label:'量产节点(nm)',data:[14,10,7,5,3,2,1.5,1,0.7],borderColor:'#00d4ff',backgroundColor:'rgba(0,212,255,.08)',fill:true,tension:.4,pointRadius:3},
+  {label:'最小Lg(nm)',data:[40,28,20,14,7,4.5,3.5,3,2.5],borderColor:'#a855f7',borderDash:[6,3],tension:.4,pointRadius:2}]},
+  options:{responsive:true,plugins:{legend:{labels:{color:'#8a9bb5',font:{size:10}}}},scales:{x:{ticks:{color:'#8a9bb5'}},y:{ticks:{color:'#8a9bb5'}}}}});
+
+new Chart(document.getElementById('chartCapex'),{type:'bar',data:{labels:['台积电','三星','英特尔'],datasets:[
+  {label:'2023',data:[32,22,25],backgroundColor:'rgba(0,212,255,.45)'},
+  {label:'2024',data:[38,26,28],backgroundColor:'rgba(168,85,247,.45)'},
+  {label:'2025E',data:[42,30,32],backgroundColor:'rgba(34,214,142,.45)'}]},
+  options:{responsive:true,plugins:{legend:{labels:{color:'#8a9bb5',font:{size:10}},title:{display:true,text:'资本支出 (US$ B)',color:'#c8d6e5',font:{size:12}}}},scales:{x:{ticks:{color:'#8a9bb5'}},y:{ticks:{color:'#8a9bb5'}}}}});
+
+new Chart(document.getElementById('chartMarket'),{type:'doughnut',data:{labels:['台积电','三星','英特尔','其他'],datasets:[{data:[65,22,10,3],backgroundColor:['#00d4ff','#a855f7','#22d68e','#2a3d55'],borderWidth:0}]},
+  options:{plugins:{legend:{labels:{color:'#8a9bb5',font:{size:10}}},title:{display:true,text:'先进制程(<7nm)市占率 2025E',color:'#c8d6e5',font:{size:12}}}}});
+
+new Chart(document.getElementById('chartScaling'),{type:'bar',data:{labels:['180nm','90nm','45nm','22nm','14nm','7nm','5nm','3nm','2nm*'],datasets:[
+  {label:'标称Lg (nm)',data:[130,65,35,26,18,12,9,6,4.5],backgroundColor:['#2a3d55','#2a3d55','#2a3d55','#1e3350','#1e3350','#153355','#00d4ff','#a855f7','#22d68e'],borderRadius:4}]},
+  options:{responsive:true,plugins:{legend:{labels:{color:'#8a9bb5'}},title:{display:true,text:'栅长Lg缩放史(1999–2025)',color:'#c8d6e5',font:{size:12}}},scales:{x:{ticks:{color:'#8a9bb5',font:{size:8}}},y:{ticks:{color:'#8a9bb5'}}}}});
+
+new Chart(document.getElementById('chartCFET'),{type:'bar',data:{labels:['逻辑面积','逆变器延迟','SRAM面积','自热(ΔT)','工艺步骤'],datasets:[
+  {label:'NSFET(基准=1.0)',data:[1,1,1,1,1],backgroundColor:'rgba(0,212,255,.5)'},
+  {label:'CFET(2-tier)',data:[0.50,0.58,0.50,1.22,1.45],backgroundColor:'rgba(168,85,247,.5)'}]},
+  options:{responsive:true,indexAxis:'y',plugins:{legend:{labels:{color:'#8a9bb5',font:{size:10}}},title:{display:true,text:'CFET vs NSFET(归一化)',color:'#c8d6e5',font:{size:12}}},scales:{x:{ticks:{color:'#8a9bb5'},grid:{color:'rgba(255,255,255,.04)'}},y:{ticks:{color:'#8a9bb5'}}}}});
+
+new Chart(document.getElementById('chartMaterials'),{type:'bar',data:{labels:['MoS₂','WS₂','WSe₂','InSe','Bi₂O₂Se','Si'],datasets:[
+  {label:'迁移率(cm²/V·s)',data:[150,250,200,1000,300,300],backgroundColor:'rgba(0,212,255,.5)',yAxisID:'y'},
+  {label:'弹道率(%)',data:[45,50,48,83,40,55],backgroundColor:'rgba(168,85,247,.35)',yAxisID:'y1'}]},
+  options:{responsive:true,plugins:{legend:{labels:{color:'#8a9bb5',font:{size:10}}}},scales:{x:{ticks:{color:'#8a9bb5',font:{size:9}}},y:{position:'left',title:{text:'迁移率',color:'#00d4ff',display:true},ticks:{color:'#00d4ff'}},y1:{position:'right',title:{text:'弹道率(%)',color:'#a855f7',display:true},ticks:{color:'#a855f7'},min:0,max:100,grid:{drawOnChartArea:false}}}}});
+
+setTimeout(rsz,600);
+</script>
+</body>
+</html>
